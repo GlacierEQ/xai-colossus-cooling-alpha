@@ -13,7 +13,7 @@ from dataclasses import dataclass
 import math
 from typing import Any
 
-from thermal_spec import EVIDENCE_STATE, _digest, _finite
+from thermal_spec import EVIDENCE_STATE, THROTTLE_C, _digest, _finite
 
 # IF97 dimensionless Gibbs-energy terms (I, J, n), Table 2.
 _TERMS = (
@@ -72,7 +72,7 @@ def liquid_water(temperature_k: float, pressure_mpa: float) -> LiquidWaterState:
     """Stable Region 1 pure liquid water, not steam or two-phase mixtures."""
     t = _finite("temperature_k", temperature_k)
     p = _finite("pressure_mpa", pressure_mpa)
-    if not 273.16 <= t <= 623.15 or not 0 < p <= 100:
+    if not 273.15 <= t <= 623.15 or not 0 < p <= 100:
         raise ValueError("state_outside_if97_region1_range")
     if p <= saturation_pressure_mpa(t):
         raise ValueError("state_not_single_phase_liquid")
@@ -92,8 +92,8 @@ def liquid_water(temperature_k: float, pressure_mpa: float) -> LiquidWaterState:
 
 
 def evaluate_water(inlet_c: float, max_delta_t: float, design_mw: float,
-                   measured_outlet_c: float, observed_flow_lpm: float | None,
-                   pressure_mpa: float, outlet_tolerance_c: float = 5.0) -> dict[str, Any]:
+                   measured_outlet_c: float, observed_flow_lpm: float | None = None,
+                   pressure_mpa: float | None = None, outlet_tolerance_c: float = 5.0) -> dict[str, Any]:
     """Calculate coolant-side heat balance at constant absolute pressure.
 
     Observed volumetric flow is at the inlet. The prediction solves a steady
@@ -104,12 +104,17 @@ def evaluate_water(inlet_c: float, max_delta_t: float, design_mw: float,
     rise = _finite("max_delta_t", max_delta_t)
     load = _finite("design_mw", design_mw)
     observed = _finite("measured_outlet_c", measured_outlet_c)
+    if pressure_mpa is None:
+        raise ValueError("pressure_mpa_required")
     pressure = _finite("pressure_mpa", pressure_mpa)
     tolerance = _finite("outlet_tolerance_c", outlet_tolerance_c)
     if rise <= 0 or load <= 0 or tolerance < 0:
         raise ValueError("positive_rise_and_load_nonnegative_tolerance_required")
     design_outlet = inlet + rise
-    limit = design_outlet + tolerance
+    if design_outlet > THROTTLE_C:
+        raise ValueError("design_outlet_exceeds_scenario_cap")
+    # Preserve the existing scenario policy; this is not a hardware rating.
+    limit = min(THROTTLE_C, design_outlet + tolerance)
     initial = liquid_water(inlet + _C_TO_K,pressure)
     design = liquid_water(design_outlet + _C_TO_K,pressure)
     end = liquid_water(observed + _C_TO_K,pressure)

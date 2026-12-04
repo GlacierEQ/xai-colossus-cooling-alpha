@@ -91,7 +91,7 @@ def test_flow_is_optional():
 def test_cli_if97_mode(capsys):
     from cooling_alpha_cli import main
     assert main(['--water-if97','--pressure-mpa','0.2','--design-mw','1',
-                 '--measured-outlet-c','40','--observed-flow-lpm','1000','--compact']) == 0
+                 '--inlet-c','25','--max-delta-t','15','--measured-outlet-c','40','--observed-flow-lpm','1000','--compact']) == 0
     result = json.loads(capsys.readouterr().out)
     assert result['required_flow_lpm'] == pytest.approx(959.8645984, rel=1e-8)
     assert result['predicted_outlet_c'] == pytest.approx(39.39781175, abs=1e-7)
@@ -140,3 +140,60 @@ def test_cp_matches_independent_enthalpy_derivative():
     h_low = liquid_water(319.99, 0.5).enthalpy_j_kg
     h_high = liquid_water(320.01, 0.5).enthalpy_j_kg
     assert (h_high - h_low) / .02 == pytest.approx(state.cp_j_kg_k, rel=1e-8)
+
+
+def test_if97_cli_no_flow_does_not_invent_measurement(capsys):
+    from cooling_alpha_cli import main
+    assert main(['--water-if97', '--pressure-mpa', '0.2', '--design-mw', '1']) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result['observed_flow_lpm'] is None
+    assert result['predicted_outlet_c'] is None
+    assert result['prediction_status'] == 'NO_FLOW_MEASUREMENT'
+
+
+def test_no_flow_api_default():
+    from water_if97 import evaluate_water
+    assert evaluate_water(25, 15, 1, 40, pressure_mpa=.2)['observed_flow_lpm'] is None
+
+
+def test_existing_scenario_limit_is_preserved():
+    from water_if97 import evaluate_water
+    result = evaluate_water(65, 15, 1, 84, 1200, .2)
+    assert result['outlet_limit_c'] == 83
+    assert not result['ok']
+    assert 'OUTLET_LIMIT_EXCEEDED' in result['reasons']
+
+
+def test_design_outside_existing_scenario_limit_rejected():
+    from water_if97 import evaluate_water
+    with pytest.raises(ValueError, match='design_outlet_exceeds_scenario_cap'):
+        evaluate_water(75, 15, 1, 82, None, .2)
+
+
+def test_if97_formulation_lower_temperature_boundary():
+    from water_if97 import liquid_water
+    assert liquid_water(273.15, .2).density_kg_m3 == pytest.approx(1000, rel=.001)
+
+
+def test_enthalpy_balance_distinguishes_constant_cp():
+    from water_if97 import liquid_water, evaluate_water
+    p, inlet, rise = 3, 10, 65
+    a = liquid_water(inlet+273.15,p)
+    b = liquid_water(inlet+rise+273.15,p)
+    expected_flow = 1e6/(b.enthalpy_j_kg-a.enthalpy_j_kg)/a.density_kg_m3*60000
+    result = evaluate_water(inlet,rise,1,inlet+rise,expected_flow,p)
+    assert result['required_flow_lpm'] == pytest.approx(expected_flow, rel=1e-12)
+    assert result['modeled_heat_removal_mw'] == pytest.approx(1, rel=1e-12)
+    assert result['predicted_outlet_c'] == pytest.approx(75, abs=1e-7)
+
+
+def test_api_pressure_is_required():
+    from water_if97 import evaluate_water
+    with pytest.raises(ValueError, match='pressure_mpa_required'):
+        evaluate_water(25, 15, 1, 40)
+
+
+def test_legacy_cli_preserves_demo_flow(capsys):
+    from cooling_alpha_cli import main
+    assert main(['--compact']) == 0
+    assert json.loads(capsys.readouterr().out)['observed_flow_lpm'] == 60000
