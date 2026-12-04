@@ -1,5 +1,7 @@
 """Published verification values and physical/software boundary tests."""
 
+import json
+
 import pytest
 
 # IAPWS R7-97(2012), Tables 5 and 35: independent reference values.
@@ -86,10 +88,15 @@ def test_flow_is_optional():
     assert r['modeled_heat_removal_mw'] is None
 
 
-def test_cli_if97_mode():
+def test_cli_if97_mode(capsys):
     from cooling_alpha_cli import main
     assert main(['--water-if97','--pressure-mpa','0.2','--design-mw','1',
                  '--measured-outlet-c','40','--observed-flow-lpm','1000','--compact']) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result['required_flow_lpm'] == pytest.approx(959.8645984, rel=1e-8)
+    assert result['predicted_outlet_c'] == pytest.approx(39.39781175, abs=1e-7)
+    assert abs(result['prediction_energy_residual_w']) < .01
+    assert result['hardware_actuation'] is False
 
 
 def test_cli_does_not_silently_ignore_pressure():
@@ -97,3 +104,39 @@ def test_cli_does_not_silently_ignore_pressure():
     with pytest.raises(SystemExit) as exc:
         main(['--pressure-mpa','0.2'])
     assert exc.value.code==2
+
+
+def test_near_zero_flow_cannot_enter_root_solver():
+    from water_if97 import evaluate_water
+    result = evaluate_water(25, 15, 1, 40, 1e-200, .2)
+    assert result['prediction_status'] == 'ABOVE_SCENARIO_LIMIT'
+    assert result['predicted_outlet_c'] is None
+    assert result['ok'] is False
+
+
+def test_saturation_boundary_is_rejected():
+    from water_if97 import liquid_water, saturation_pressure_mpa
+    with pytest.raises(ValueError, match='not_single_phase_liquid'):
+        liquid_water(373.15, saturation_pressure_mpa(373.15))
+
+
+def test_thermal_only_invalid_phase_is_rejected():
+    from water_if97 import evaluate_water
+    with pytest.raises(ValueError, match='not_single_phase_liquid'):
+        evaluate_water(25, 15, 1, 110, None, .1)
+
+
+def test_cli_invalid_phase_is_an_input_error(capsys):
+    from cooling_alpha_cli import main
+    with pytest.raises(SystemExit) as exc:
+        main(['--water-if97', '--pressure-mpa', '0.1', '--measured-outlet-c', '110'])
+    assert exc.value.code == 2
+    assert 'not_single_phase_liquid' in capsys.readouterr().err
+
+
+def test_cp_matches_independent_enthalpy_derivative():
+    from water_if97 import liquid_water
+    state = liquid_water(320, 0.5)
+    h_low = liquid_water(319.99, 0.5).enthalpy_j_kg
+    h_high = liquid_water(320.01, 0.5).enthalpy_j_kg
+    assert (h_high - h_low) / .02 == pytest.approx(state.cp_j_kg_k, rel=1e-8)
