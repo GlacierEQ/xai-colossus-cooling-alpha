@@ -9,6 +9,30 @@ from water_if97 import liquid_water, saturation_pressure_mpa
 _C_TO_K = 273.15
 _IAPWS_TC_K = 647.096
 _IAPWS_RHOC_KG_M3 = 322.0
+_IAPWS_MU_H0 = (1.67752, 2.20462, 0.6366564, -0.241605)
+_IAPWS_MU_HIJ = (
+    (0, 0, 0.520094),
+    (0, 1, 0.0850895),
+    (0, 2, -1.08374),
+    (0, 3, -0.289555),
+    (1, 0, 0.222531),
+    (1, 1, 0.999115),
+    (1, 2, 1.88797),
+    (1, 3, 1.26613),
+    (1, 5, 0.120573),
+    (2, 0, -0.281378),
+    (2, 1, -0.906851),
+    (2, 2, -0.772479),
+    (2, 3, -0.489837),
+    (2, 4, -0.257040),
+    (3, 0, 0.161913),
+    (3, 1, 0.257399),
+    (4, 0, -0.0325372),
+    (4, 3, 0.0698452),
+    (5, 4, 0.00872102),
+    (6, 3, -0.00435673),
+    (6, 5, -0.000593264),
+)
 _IAPWS_K_L0 = (2.443221e-3, 1.323095e-2, 6.770357e-3, -3.454586e-3, 4.096266e-4)
 _IAPWS_K_LIJ = (
     (1.60397357, -0.646013523, 0.111443906, 0.102997357, -0.0504123634, 0.00609859258),
@@ -48,12 +72,35 @@ class CounterflowHXResult:
     t_cold_out_c: float
 
 
-def water_dynamic_viscosity_pa_s(temperature_k: float) -> float:
-    """Liquid water dynamic viscosity (Pa*s) via Vogel correlation (273.15-373.15 K)."""
+def water_dynamic_viscosity_pa_s(
+    temperature_k: float,
+    density_kg_m3: float | None = None,
+) -> float:
+    """Liquid water dynamic viscosity (Pa*s) via IAPWS-2008 (Huber et al. 2009).
+
+    Adapted from CalebBell/chemicals ``mu_IAPWS`` (MIT License) using dilute-gas
+    ``mu0`` and finite-density ``mu1`` factors coupled to IF97 Region 1 density.
+    """
     t = _finite("temperature_k", temperature_k)
     if not 273.15 <= t <= 373.15:
         raise ValueError("temperature_outside_liquid_transport_range")
-    return 2.414e-5 * math.pow(10.0, 247.8 / (t - 140.0))
+    if density_kg_m3 is None:
+        p_liq = max(0.101325, saturation_pressure_mpa(t) + 0.05)
+        rho = liquid_water(t, p_liq).density_kg_m3
+    else:
+        rho = _finite("density_kg_m3", density_kg_m3)
+        if rho <= 0.0:
+            raise ValueError("density_must_be_positive")
+    tr = t / _IAPWS_TC_K
+    tr_inv = 1.0 / tr
+    rhor = rho / _IAPWS_RHOC_KG_M3
+    denom = sum(coef * (tr_inv**idx) for idx, coef in enumerate(_IAPWS_MU_H0))
+    mu0 = 100.0 * math.sqrt(tr) / denom
+    dr = rhor - 1.0
+    dt = tr_inv - 1.0
+    tot = sum(coef * (dr**i) * (dt**j) for i, j, coef in _IAPWS_MU_HIJ)
+    mu1 = math.exp(rhor * tot)
+    return float(mu0 * mu1 * 1e-6)
 
 
 def water_thermal_conductivity_w_m_k(
@@ -184,7 +231,7 @@ def evaluate_pipe_hydraulics(
 
     t_k = t_c + _C_TO_K
     water = liquid_water(t_k, p_mpa)
-    mu = water_dynamic_viscosity_pa_s(t_k)
+    mu = water_dynamic_viscosity_pa_s(t_k, density_kg_m3=water.density_kg_m3)
     k_w = water_thermal_conductivity_w_m_k(t_k, density_kg_m3=water.density_kg_m3)
 
     vol_flow_m3_s = q_lpm / 60_000.0

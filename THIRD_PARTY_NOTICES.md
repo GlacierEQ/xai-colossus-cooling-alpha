@@ -3,10 +3,12 @@
 This repository includes original implementations and adaptations of published
 scientific reference formulations and permissive open-source code:
 
-1. **IAPWS-2011 Water Thermal Conductivity (`k_IAPWS`) — `CalebBell/chemicals` (MIT License)**
-   - Upstream: https://github.com/CalebBell/chemicals (`chemicals/thermal_conductivity.py`)
-   - Reference: Huber, M. L., et al. (2012), *New International Formulation for the Thermal Conductivity of H2O*, J. Phys. Chem. Ref. Data 41(3), 033102.
-   - Used in: `src/thermal_hydraulics.py` (`water_thermal_conductivity_w_m_k`)
+1. **IAPWS-2008 Water Viscosity (`mu_IAPWS`) & IAPWS-2011 Water Thermal Conductivity (`k_IAPWS`) — `CalebBell/chemicals` (MIT License)**
+   - Upstream: https://github.com/CalebBell/chemicals (`chemicals/viscosity.py`, `chemicals/thermal_conductivity.py`)
+   - References:
+     - Huber, M. L., et al. (2009), *New International Formulation for the Viscosity of H2O*, J. Phys. Chem. Ref. Data 38(2), 101–125.
+     - Huber, M. L., et al. (2012), *New International Formulation for the Thermal Conductivity of H2O*, J. Phys. Chem. Ref. Data 41(3), 033102.
+   - Used in: `src/thermal_hydraulics.py` (`water_dynamic_viscosity_pa_s`, `water_thermal_conductivity_w_m_k`)
    - License:
      ```
      Copyright (C) 2016-2026 Caleb Bell <Caleb.Andrew.Bell@gmail.com>

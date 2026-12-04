@@ -11,10 +11,13 @@ def test_water_viscosity_and_conductivity_match_nist_reference() -> None:
         water_thermal_conductivity_w_m_k,
     )
 
-    assert water_dynamic_viscosity_pa_s(293.15) == pytest.approx(1.002e-3, rel=0.02)
-    assert water_dynamic_viscosity_pa_s(298.15) == pytest.approx(8.90e-4, rel=0.02)
-    assert water_dynamic_viscosity_pa_s(313.15) == pytest.approx(6.53e-4, rel=0.02)
-    assert water_dynamic_viscosity_pa_s(353.15) == pytest.approx(3.54e-4, rel=0.02)
+    assert water_dynamic_viscosity_pa_s(293.15) == pytest.approx(1.0016e-3, rel=0.002)
+    assert water_dynamic_viscosity_pa_s(298.15) == pytest.approx(8.900e-4, rel=0.002)
+    assert water_dynamic_viscosity_pa_s(313.15) == pytest.approx(6.530e-4, rel=0.002)
+    assert water_dynamic_viscosity_pa_s(353.15) == pytest.approx(3.544e-4, rel=0.002)
+    assert water_dynamic_viscosity_pa_s(298.15, density_kg_m3=998.0) == pytest.approx(
+        0.000889735100149808, rel=1e-6
+    )
 
     assert water_thermal_conductivity_w_m_k(298.15) == pytest.approx(0.6065, rel=0.001)
     assert water_thermal_conductivity_w_m_k(313.15) == pytest.approx(0.6306, rel=0.006)
