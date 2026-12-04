@@ -34,4 +34,10 @@ scientific reference formulations and permissive open-source code:
 
 2. **IAPWS-IF97 Region 1 & Region 4 Coefficients — IAPWS R7-97(2012)**
    - Reference: International Association for the Properties of Water and Steam (IAPWS), *Revised Release on the IAPWS Industrial Formulation 1997 for the Thermodynamic Properties of Water and Steam*, https://iapws.org/technical-guidance/release/IF97-Rev
-   - Used in: `src/water_if97.py`
+   - Used in: `src/water_if97.py`, `src/thermal_hydraulics.py` (`saturation_temperature_k`, `evaluate_cavitation_margin`)
+
+3. **Shah-London (1978) Rectangular Duct Correlations & Straight Fin Efficiency**
+   - References:
+     - Shah, R. K., & London, A. L. (1978), *Laminar Flow Forced Convection in Ducts*, Academic Press.
+     - Incropera, F. P., & DeWitt, D. P., *Fundamentals of Heat and Mass Transfer*; cross-checked against `CalebBell/ht` (MIT License, https://github.com/CalebBell/ht).
+   - Used in: `src/thermal_hydraulics.py` (`shah_london_rectangular_laminar`, `rectangular_fin_efficiency`, `evaluate_microchannel_cold_plate`)

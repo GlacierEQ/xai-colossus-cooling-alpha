@@ -132,3 +132,62 @@ def test_pipe_hydraulics_rejects_invalid_inputs(kwargs: dict[str, float]) -> Non
     base.update(kwargs)
     with pytest.raises(ValueError):
         evaluate_pipe_hydraulics(**base)
+
+
+def test_saturation_temperature_and_cavitation_margin_match_nist() -> None:
+    from thermal_hydraulics import evaluate_cavitation_margin, saturation_temperature_k
+
+    assert saturation_temperature_k(0.101325) == pytest.approx(373.124, abs=0.05)
+    assert saturation_temperature_k(1.0) == pytest.approx(453.035, abs=0.05)
+
+    cav = evaluate_cavitation_margin(temperature_c=40.0, pressure_mpa=0.25)
+    assert cav.is_subcooled is True
+    assert cav.subcooling_k > 80.0
+    assert cav.npsh_available_m > 20.0
+
+    cav_boil = evaluate_cavitation_margin(temperature_c=110.0, pressure_mpa=0.101325)
+    assert cav_boil.is_subcooled is False
+    assert cav_boil.npsh_available_m == 0.0
+
+
+def test_shah_london_and_fin_efficiency_limits() -> None:
+    from thermal_hydraulics import (
+        rectangular_fin_efficiency,
+        shah_london_rectangular_laminar,
+    )
+
+    po_pp, nu_pp = shah_london_rectangular_laminar(0.0)
+    assert po_pp == pytest.approx(96.0, rel=1e-9)
+    assert nu_pp == pytest.approx(8.235, rel=1e-9)
+
+    po_sq, nu_sq = shah_london_rectangular_laminar(1.0)
+    assert po_sq == pytest.approx(56.91, rel=1e-2)
+    assert nu_sq == pytest.approx(3.608, rel=1e-2)
+
+    assert rectangular_fin_efficiency(0.0, 401.0, 2.5e-4, 1.5e-3) == pytest.approx(1.0, rel=1e-12)
+    eta = rectangular_fin_efficiency(20_000.0, 401.0, 2.5e-4, 1.5e-3)
+    assert 0.5 < eta < 1.0
+
+
+def test_microchannel_cold_plate_realistic_gpu_load() -> None:
+    from thermal_hydraulics import evaluate_microchannel_cold_plate
+
+    cp = evaluate_microchannel_cold_plate(
+        heat_load_w=700.0,
+        inlet_c=30.0,
+        pressure_mpa=0.25,
+        flow_lpm=2.0,
+    )
+    assert cp.channel_count == 100
+    assert cp.coolant_outlet_c > 30.0
+    assert cp.base_temperature_c > cp.coolant_outlet_c
+    assert cp.base_temperature_c < 70.0
+    assert cp.r_total_k_w == pytest.approx(
+        cp.r_conduction_k_w + cp.r_convection_k_w + 0.5 * cp.r_caloric_k_w, rel=1e-12
+    )
+    assert cp.pressure_drop_pa > 0.0
+    assert cp.outlet_subcooling_k > 80.0
+    assert cp.outlet_npsh_m > 15.0
+
+    with pytest.raises(ValueError, match="cold_plate_parameters"):
+        evaluate_microchannel_cold_plate(0.0, 30.0, 0.25, 2.0)

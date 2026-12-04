@@ -13,6 +13,13 @@ dependencies = []
 [project.optional-dependencies]
 physics = ["scipy>=1.12,<2"]
 
+[dependency-groups]
+dev = [
+    "mypy>=1.14",
+    "pytest>=8.3",
+    "ruff>=0.9",
+]
+
 [project.scripts]
 cooling-alpha-evaluate = "cooling_alpha_cli:main"
 

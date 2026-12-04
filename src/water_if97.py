@@ -9,8 +9,8 @@ No hardware control, proprietary telemetry, phase-change or mixture model.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
 import math
+from dataclasses import dataclass
 from typing import Any
 
 from thermal_spec import EVIDENCE_STATE, THROTTLE_C, _digest, _finite
@@ -91,15 +91,14 @@ def liquid_water(temperature_k: float, pressure_mpa: float) -> LiquidWaterState:
     return LiquidWaterState(t,p,1/v,h,cp,s)
 
 
-def evaluate_water(inlet_c: float, max_delta_t: float, design_mw: float,
-                   measured_outlet_c: float, observed_flow_lpm: float | None = None,
-                   pressure_mpa: float | None = None, outlet_tolerance_c: float = 5.0) -> dict[str, Any]:
-    """Calculate coolant-side heat balance at constant absolute pressure.
-
-    Observed volumetric flow is at the inlet. The prediction solves a steady
-    energy balance; it is not a prediction of GPU junction temperature.
-    The outlet limit is the caller's scenario envelope, not a hardware rating.
-    """
+def _validate_water_inputs(
+    inlet_c: float,
+    max_delta_t: float,
+    design_mw: float,
+    measured_outlet_c: float,
+    pressure_mpa: float | None,
+    outlet_tolerance_c: float,
+) -> tuple[float, float, float, float, float, float, float]:
     inlet = _finite("inlet_c", inlet_c)
     rise = _finite("max_delta_t", max_delta_t)
     load = _finite("design_mw", design_mw)
@@ -113,58 +112,111 @@ def evaluate_water(inlet_c: float, max_delta_t: float, design_mw: float,
     design_outlet = inlet + rise
     if design_outlet > THROTTLE_C:
         raise ValueError("design_outlet_exceeds_scenario_cap")
-    # Preserve the existing scenario policy; this is not a hardware rating.
     limit = min(THROTTLE_C, design_outlet + tolerance)
-    initial = liquid_water(inlet + _C_TO_K,pressure)
-    design = liquid_water(design_outlet + _C_TO_K,pressure)
-    end = liquid_water(observed + _C_TO_K,pressure)
-    ceiling = liquid_water(limit + _C_TO_K,pressure)
+    return inlet, load, observed, pressure, design_outlet, limit, _finite("heat_w", load * 1e6)
+
+
+def _solve_outlet_prediction(
+    mass: float,
+    heat_w: float,
+    inlet: float,
+    limit: float,
+    pressure: float,
+    initial: LiquidWaterState,
+    ceiling: LiquidWaterState,
+    reasons: list[str],
+) -> tuple[float | None, float | None, str]:
+    if mass == 0:
+        return None, None, "NO_FLOW"
+    max_heat = _finite("ceiling_heat_w", mass * (ceiling.enthalpy_j_kg - initial.enthalpy_j_kg))
+    if max_heat < heat_w:
+        reasons.append("DESIGN_LOAD_EXCEEDS_OUTLET_LIMIT")
+        return None, None, "ABOVE_SCENARIO_LIMIT"
+    from scipy.optimize import brentq
+
+    def balance(temp_c: float) -> float:
+        return mass * (liquid_water(temp_c + _C_TO_K, pressure).enthalpy_j_kg - initial.enthalpy_j_kg) - heat_w
+
+    predicted = float(brentq(balance, inlet, limit, xtol=1e-10))
+    residual = balance(predicted)
+    if not math.isclose(residual, 0.0, abs_tol=max(1e-5, heat_w * 1e-9)):
+        raise ValueError("energy_balance_solver_residual_exceeded")
+    return predicted, residual, "SOLVED"
+
+
+def _evaluate_observed_flow(
+    observed_flow_lpm: float,
+    load: float,
+    heat_w: float,
+    required_lpm: float,
+    inlet: float,
+    limit: float,
+    pressure: float,
+    initial: LiquidWaterState,
+    end: LiquidWaterState,
+    ceiling: LiquidWaterState,
+    reasons: list[str],
+) -> tuple[float, float, float, float, float | None, float | None, str]:
+    flow = _finite("observed_flow_lpm", observed_flow_lpm)
+    if flow < 0:
+        raise ValueError("observed_flow_lpm_must_be_nonnegative")
+    mass = _finite("observed_mass_kg_s", flow / 60_000 * initial.density_kg_m3)
+    removal = _finite("modeled_heat_removal_mw", mass * (end.enthalpy_j_kg - initial.enthalpy_j_kg) / 1e6)
+    margin = removal - load
+    if flow < required_lpm and not math.isclose(flow, required_lpm, rel_tol=1e-10):
+        reasons.append("FLOW_BELOW_DESIGN_REQUIREMENT")
+    if removal < load and not math.isclose(removal, load, rel_tol=1e-10):
+        reasons.append("MODELED_HEAT_REMOVAL_SHORTFALL")
+    predicted, residual, status = _solve_outlet_prediction(
+        mass, heat_w, inlet, limit, pressure, initial, ceiling, reasons
+    )
+    return flow, mass, removal, margin, predicted, residual, status
+
+
+def evaluate_water(inlet_c: float, max_delta_t: float, design_mw: float,
+                   measured_outlet_c: float, observed_flow_lpm: float | None = None,
+                   pressure_mpa: float | None = None, outlet_tolerance_c: float = 5.0) -> dict[str, Any]:
+    """Calculate coolant-side heat balance at constant absolute pressure.
+
+    Observed volumetric flow is at the inlet. The prediction solves a steady
+    energy balance; it is not a prediction of GPU junction temperature.
+    The outlet limit is the caller's scenario envelope, not a hardware rating.
+    """
+    inlet, load, observed, pressure, design_outlet, limit, heat_w = _validate_water_inputs(
+        inlet_c, max_delta_t, design_mw, measured_outlet_c, pressure_mpa, outlet_tolerance_c
+    )
+    initial = liquid_water(inlet + _C_TO_K, pressure)
+    design = liquid_water(design_outlet + _C_TO_K, pressure)
+    end = liquid_water(observed + _C_TO_K, pressure)
+    ceiling = liquid_water(limit + _C_TO_K, pressure)
     delta_h = design.enthalpy_j_kg - initial.enthalpy_j_kg
     if delta_h <= 0:
         raise ValueError("nonpositive_design_enthalpy_rise")
-    heat_w = _finite("heat_w", load*1e6)
-    required_mass = _finite("required_mass_kg_s", heat_w/delta_h)
-    required_lpm = _finite("required_flow_lpm", required_mass/initial.density_kg_m3*60_000)
+    required_mass = _finite("required_mass_kg_s", heat_w / delta_h)
+    required_lpm = _finite("required_flow_lpm", required_mass / initial.density_kg_m3 * 60_000)
     if required_mass <= 0 or required_lpm <= 0:
         raise ValueError("unrepresentable_flow_requirement")
-    reasons = []
+    reasons: list[str] = []
     if observed < inlet:
         reasons.append("OUTLET_BELOW_INLET")
     if observed > limit:
         reasons.append("OUTLET_LIMIT_EXCEEDED")
-    mass = removal = margin = predicted = residual = flow = None
+    flow = mass = removal = margin = predicted = residual = None
     prediction_status = "NO_FLOW_MEASUREMENT"
     if observed_flow_lpm is not None:
-        flow = _finite("observed_flow_lpm", observed_flow_lpm)
-        if flow < 0:
-            raise ValueError("observed_flow_lpm_must_be_nonnegative")
-        mass = _finite("observed_mass_kg_s", flow/60_000*initial.density_kg_m3)
-        removal = _finite("modeled_heat_removal_mw", mass*(end.enthalpy_j_kg-initial.enthalpy_j_kg)/1e6)
-        margin = removal-load
-        if flow < required_lpm and not math.isclose(flow,required_lpm,rel_tol=1e-10):
-            reasons.append("FLOW_BELOW_DESIGN_REQUIREMENT")
-        if removal < load and not math.isclose(removal,load,rel_tol=1e-10):
-            reasons.append("MODELED_HEAT_REMOVAL_SHORTFALL")
-        if mass == 0:
-            prediction_status = "NO_FLOW"
-        else:
-            max_heat = _finite("ceiling_heat_w", mass*(ceiling.enthalpy_j_kg-initial.enthalpy_j_kg))
-            if max_heat < heat_w:
-                prediction_status = "ABOVE_SCENARIO_LIMIT"
-                reasons.append("DESIGN_LOAD_EXCEEDS_OUTLET_LIMIT")
-            else:
-                # Real upstream SciPy Brent solver. Fixed bracket keeps every
-                # evaluation inside the validated liquid-only scenario.
-                from scipy.optimize import brentq
-
-                def balance(temp_c: float) -> float:
-                    return mass*(liquid_water(temp_c+_C_TO_K,pressure).enthalpy_j_kg-initial.enthalpy_j_kg)-heat_w
-
-                predicted = float(brentq(balance,inlet,limit,xtol=1e-10))
-                residual = balance(predicted)
-                if not math.isclose(residual,0.0,abs_tol=max(1e-5,heat_w*1e-9)):
-                    raise ValueError("energy_balance_solver_residual_exceeded")
-                prediction_status = "SOLVED"
+        flow, mass, removal, margin, predicted, residual, prediction_status = _evaluate_observed_flow(
+            observed_flow_lpm,
+            load,
+            heat_w,
+            required_lpm,
+            inlet,
+            limit,
+            pressure,
+            initial,
+            end,
+            ceiling,
+            reasons,
+        )
     result = {
         "schema": "glaciereq.cooling-alpha.if97-evaluation.v1",
         "evidence_state": EVIDENCE_STATE,
