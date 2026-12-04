@@ -34,6 +34,7 @@ jobs:
       - name: Test complete product behavior
         run: |
           python -m pip install --upgrade pip setuptools wheel pytest
+          python -m pip install '.[physics]'
           python -m pytest -q
       - name: Build and install exact product
         run: |
@@ -50,6 +51,18 @@ jobs:
           assert data['capacity_margin_mw'] > 0
           assert data['hardware_actuation'] is False
           assert len(data['digest']) == 64
+          PY
+      - name: Exercise installed IF97 numerical mode
+        run: |
+          cooling-alpha-evaluate --water-if97 --pressure-mpa 0.2 --design-mw 1 --inlet-c 25 --max-delta-t 15 --measured-outlet-c 40 --observed-flow-lpm 1000 --compact > /tmp/cooling-alpha-if97.json
+          python - <<'PY'
+          import json
+          data = json.load(open('/tmp/cooling-alpha-if97.json'))
+          assert data['ok'] is True
+          assert 950 < data['required_flow_lpm'] < 970
+          assert 39 < data['predicted_outlet_c'] < 40
+          assert abs(data['prediction_energy_residual_w']) < 0.01
+          assert data['hardware_actuation'] is False
           PY
       - name: Execute direct operability and public truth
         run: |

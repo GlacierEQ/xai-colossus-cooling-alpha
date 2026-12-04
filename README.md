@@ -73,3 +73,13 @@ This repository does **not** establish:
 - production deployment or production-scale reliability.
 
 The target is a complete, inspectable local **thermal requirement evaluator**, not a fictional datacenter control system.
+
+## Scientific water-property mode (IAPWS-IF97)
+
+Install the optional scientific dependency with `python -m pip install '.[physics]'`.
+
+```bash
+cooling-alpha-evaluate --water-if97 --pressure-mpa 0.2 --inlet-c 25 --max-delta-t 15 --design-mw 1 --measured-outlet-c 40 --observed-flow-lpm 1000
+```
+
+The independent implementation of [IAPWS R7-97(2012)](https://iapws.org/technical-guidance/release/IF97-Rev) computes liquid-water enthalpy, density, specific heat and entropy from Region 1, with Region 4 phase-boundary checks. Flow is converted using inlet density, heat balance uses enthalpy differences, and [SciPy Brent root finding](https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.brentq.html) solves for outlet temperature within the validated scenario. Pressure is absolute MPa and must be supplied. Omit observed flow for a thermal-envelope-only result; no observed flow or prediction is invented. This mode retains the evaluator’s illustrative 83 °C outlet cap and rejects incompatible design targets; the cap is a software scenario policy, not a facility or equipment rating. Inputs outside single-phase Region 1 are rejected. Tests compare against published IAPWS Tables 5 and 35. This mode models steady-state pure-water scenarios only; it does not establish facility-fluid composition, transient behavior, equipment temperature or hardware safety. The default constant-property evaluator remains unchanged.
