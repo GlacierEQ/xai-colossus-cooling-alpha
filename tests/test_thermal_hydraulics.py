@@ -50,6 +50,8 @@ def test_gnielinski_and_laminar_nusselt() -> None:
     assert nusselt_internal_pipe(1500.0, 6.0, 64.0 / 1500.0) == pytest.approx(4.364, rel=1e-6)
     nu_turb = nusselt_internal_pipe(50_000.0, 5.0, 0.0209)
     assert 270.0 < nu_turb < 320.0
+    with pytest.raises(ValueError, match="gnielinski_denominator_nonpositive"):
+        nusselt_internal_pipe(1e5, 0.5, 0.5)
 
 
 def test_pipe_hydraulics_end_to_end_with_if97() -> None:

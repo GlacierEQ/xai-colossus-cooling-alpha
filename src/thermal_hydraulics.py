@@ -90,7 +90,7 @@ def water_thermal_conductivity_w_m_k(
     return float(lambda0 * lambda1 * 1e-3)
 
 
-def _solve_colebrook_brent(reynolds: float, rel_roughness: float) -> float:
+def _solve_colebrook_bisection(reynolds: float, rel_roughness: float) -> float:
     def residual(inv_sqrt_f: float) -> float:
         return inv_sqrt_f + 2.0 * math.log10(
             rel_roughness / 3.7 + 2.51 * inv_sqrt_f / reynolds
@@ -109,7 +109,6 @@ def _solve_colebrook_brent(reynolds: float, rel_roughness: float) -> float:
             return 1.0 / (mid * mid)
         if fa * fm <= 0.0:
             b = mid
-            fb = fm
         else:
             a = mid
             fa = fm
@@ -126,9 +125,9 @@ def darcy_friction_factor(reynolds: float, rel_roughness: float = 0.0) -> float:
     if re < 2300.0:
         return 64.0 / re
     if re >= 3000.0:
-        return _solve_colebrook_brent(re, eps_d)
+        return _solve_colebrook_bisection(re, eps_d)
     f_lam = 64.0 / 2300.0
-    f_turb = _solve_colebrook_brent(3000.0, eps_d)
+    f_turb = _solve_colebrook_bisection(3000.0, eps_d)
     alpha = (re - 2300.0) / 700.0
     return f_lam + alpha * (f_turb - f_lam)
 
@@ -150,12 +149,10 @@ def nusselt_internal_pipe(
         raise ValueError("prandtl_outside_gnielinski_range")
     re_eff = max(re, 3000.0)
     f_eight = f / 8.0
-    nu_turb = (
-        f_eight
-        * (re_eff - 1000.0)
-        * pr
-        / (1.0 + 12.7 * math.sqrt(f_eight) * (math.pow(pr, 2.0 / 3.0) - 1.0))
-    )
+    denom = 1.0 + 12.7 * math.sqrt(f_eight) * (math.pow(pr, 2.0 / 3.0) - 1.0)
+    if denom <= 0.0:
+        raise ValueError("gnielinski_denominator_nonpositive")
+    nu_turb = f_eight * (re_eff - 1000.0) * pr / denom
     if re >= 3000.0:
         return nu_turb
     alpha = (re - 2300.0) / 700.0
