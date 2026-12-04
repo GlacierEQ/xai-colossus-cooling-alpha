@@ -18,8 +18,17 @@ cooling-alpha-evaluate = "cooling_alpha_cli:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
-py-modules = ["thermal_spec", "cooling_alpha_cli", "water_if97"]
+py-modules = ["thermal_spec", "cooling_alpha_cli", "water_if97", "thermal_hydraulics"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src", "."]
+
+[tool.mypy]
+mypy_path = "src"
+explicit_package_bases = true
+python_version = "3.11"
+
+[[tool.mypy.overrides]]
+module = ["scipy.*"]
+ignore_missing_imports = true

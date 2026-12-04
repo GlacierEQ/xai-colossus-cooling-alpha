@@ -33,8 +33,10 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Test complete product behavior
         run: |
-          python -m pip install --upgrade pip setuptools wheel pytest
+          python -m pip install --upgrade pip setuptools wheel pytest ruff mypy
           python -m pip install '.[physics]'
+          ruff check src/thermal_hydraulics.py tests/test_thermal_hydraulics.py
+          mypy --strict src/thermal_hydraulics.py
           python -m pytest -q
       - name: Build and install exact product
         run: |

@@ -157,7 +157,7 @@ def evaluate_water(inlet_c: float, max_delta_t: float, design_mw: float,
                 # evaluation inside the validated liquid-only scenario.
                 from scipy.optimize import brentq
 
-                def balance(temp_c):
+                def balance(temp_c: float) -> float:
                     return mass*(liquid_water(temp_c+_C_TO_K,pressure).enthalpy_j_kg-initial.enthalpy_j_kg)-heat_w
 
                 predicted = float(brentq(balance,inlet,limit,xtol=1e-10))
