@@ -116,6 +116,28 @@ def _validate_water_inputs(
     return inlet, load, observed, pressure, design_outlet, limit, _finite("heat_w", load * 1e6)
 
 
+def _bisect_root(fn: Any, a: float, b: float, xtol: float = 1e-10) -> float:
+    fa = fn(a)
+    fb = fn(b)
+    if fa == 0.0:
+        return a
+    if fb == 0.0:
+        return b
+    if fa * fb > 0.0:
+        raise ValueError("root_not_bracketed")
+    lo, hi = a, b
+    for _ in range(120):
+        mid = 0.5 * (lo + hi)
+        fm = fn(mid)
+        if abs(hi - lo) <= xtol or fm == 0.0:
+            return mid
+        if fa * fm <= 0.0:
+            hi, fb = mid, fm
+        else:
+            lo, fa = mid, fm
+    return 0.5 * (lo + hi)
+
+
 def _solve_outlet_prediction(
     mass: float,
     heat_w: float,
@@ -132,7 +154,10 @@ def _solve_outlet_prediction(
     if max_heat < heat_w:
         reasons.append("DESIGN_LOAD_EXCEEDS_OUTLET_LIMIT")
         return None, None, "ABOVE_SCENARIO_LIMIT"
-    from scipy.optimize import brentq
+    try:
+        from scipy.optimize import brentq
+    except ModuleNotFoundError:
+        brentq = _bisect_root
 
     def balance(temp_c: float) -> float:
         return mass * (liquid_water(temp_c + _C_TO_K, pressure).enthalpy_j_kg - initial.enthalpy_j_kg) - heat_w

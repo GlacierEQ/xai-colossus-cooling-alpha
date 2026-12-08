@@ -1,9 +1,11 @@
 """Auto-generated tests for Datacenter Compute & GPU Cluster Orchestration."""
 import sys
 from pathlib import Path
+
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
-from xai_colossus_cooling_alpha.core import GPUType, RackNode, ClusterMetrics
+from xai_colossus_cooling_alpha.core import ClusterMetrics, GPUType, RackNode
+
 
 def test_node_memory():
     node = RackNode("n1", GPUType.H100, 8)

@@ -4,6 +4,7 @@ import os
 import sys
 import time
 
+
 def run_all_tests():
     print(f"\n=== Running Multi-file Test Suite for: {os.path.basename(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))} ===")
     t_start = time.perf_counter()
@@ -19,17 +20,17 @@ def run_all_tests():
         os.remove(shadow_rec)
         
     # Import and run each test module
-    from test_nominal import test_nominal
-    from test_emergency import test_emergency
     from test_compaction import test_compaction
+    from test_emergency import test_emergency
     from test_integration import test_integration
+    from test_nominal import test_nominal
     
     try:
         test_nominal()
         test_emergency()
         test_compaction()
         test_integration()
-    except Exception as e:
+    except (AssertionError, RuntimeError, ValueError, TypeError, OSError) as e:
         print(f"  [FAIL] Test execution encountered error: {e}")
         sys.exit(1)
         

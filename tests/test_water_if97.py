@@ -4,6 +4,7 @@ import json
 
 import pytest
 
+
 # IAPWS R7-97(2012), Tables 5 and 35: independent reference values.
 @pytest.mark.parametrize('t,p,v,h,cp,s', [
     (300, 3, .00100215168, 115331.273, 4173.01218, 392.294792),
@@ -176,7 +177,7 @@ def test_if97_formulation_lower_temperature_boundary():
 
 
 def test_enthalpy_balance_distinguishes_constant_cp():
-    from water_if97 import liquid_water, evaluate_water
+    from water_if97 import evaluate_water, liquid_water
     p, inlet, rise = 3, 10, 65
     a = liquid_water(inlet+273.15,p)
     b = liquid_water(inlet+rise+273.15,p)

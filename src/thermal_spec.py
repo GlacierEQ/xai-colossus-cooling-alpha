@@ -6,10 +6,10 @@ read telemetry, actuate hardware, or establish facility-specific fluid data.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
 import hashlib
 import json
 import math
+from dataclasses import dataclass
 from typing import Any
 
 EVIDENCE_STATE = "LOCAL_STEADY_STATE_COOLING_REQUIREMENT_MODEL_NOT_XAI_FACILITY_CONTROL"
@@ -44,7 +44,7 @@ class Envelope:
 
 def _finite(name: str, value: float) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise ValueError(f"{name}_must_be_number")
+        raise ValueError(f"{name}_must_be_number")  # noqa: TRY004
     value = float(value)
     if not math.isfinite(value):
         raise ValueError(f"{name}_must_be_finite")

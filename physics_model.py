@@ -5,8 +5,8 @@ physics_model.py — Thermal Physics & Coolant Fluid Equations Core
 ================================================================
 Helix Alpha Strand: Pure Science, Fluid Thermodynamics, and Analytical Physics.
 """
-import math
 from dataclasses import dataclass
+
 
 @dataclass
 class Coolant:

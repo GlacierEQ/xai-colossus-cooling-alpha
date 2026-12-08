@@ -1,4 +1,5 @@
 from __future__ import annotations
+
 """
 Watchdog Daemon — spacex-telemetry
 SHA-256 file integrity verification with tamper detection.
@@ -6,10 +7,8 @@ SHA-256 file integrity verification with tamper detection.
 
 import hashlib
 import json
-import os
-import time
 from pathlib import Path
-from typing import Dict
+
 
 class WatchdogDaemon:
     """Monitors file integrity via SHA-256 hashing."""
@@ -19,7 +18,7 @@ class WatchdogDaemon:
         integrity_dir = Path(__file__).resolve().parent
         self.repo_root = Path(repo_root).resolve() if repo_root else integrity_dir.parent
         self.hash_store = integrity_dir / "file_hashes.json"
-        self.baseline: Dict[str, str] = {}
+        self.baseline: dict[str, str] = {}
         self._load_baseline()
     
     def _compute_hash(self, path: Path) -> str:
@@ -35,7 +34,7 @@ class WatchdogDaemon:
         """Persist hashes to disk."""
         self.hash_store.write_text(json.dumps(self.baseline, indent=2))
     
-    def scan(self) -> Dict[str, str]:
+    def scan(self) -> dict[str, str]:
         """Scan all Python files and compute hashes."""
         current = {}
         for pattern in ["src/**/*.py", "*.py"]:
@@ -45,7 +44,7 @@ class WatchdogDaemon:
                     current[str(rel)] = self._compute_hash(path)
         return current
     
-    def verify(self) -> Dict[str, bool]:
+    def verify(self) -> dict[str, bool]:
         """Verify current hashes match baseline."""
         current = self.scan()
         results = {}

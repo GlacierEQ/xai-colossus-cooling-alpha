@@ -3,8 +3,8 @@ import logging
 import math
 import random
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from datetime import UTC, datetime
+from typing import Any
 
 logger = logging.getLogger("COLOSSUS-THERMAL")
 
@@ -52,15 +52,15 @@ class ValidationRecord:
 
 @dataclass
 class PINNDigitalTwin:
-    manifest: Dict[str, Any]
+    manifest: dict[str, Any]
     critical_temp_c: float = 0.0
     hot_temp_c: float = 0.0
     warm_temp_c: float = 0.0
     residual_threshold: float = 0.05
-    _drift_history: Dict[str, List[float]] = field(default_factory=dict)
-    _validation_log: List[ValidationRecord] = field(default_factory=list)
-    _calibration_offsets: Dict[str, float] = field(default_factory=dict)
-    _perceptron: Optional[tuple] = field(default=None, repr=False)
+    _drift_history: dict[str, list[float]] = field(default_factory=dict)
+    _validation_log: list[ValidationRecord] = field(default_factory=list)
+    _calibration_offsets: dict[str, float] = field(default_factory=dict)
+    _perceptron: tuple | None = field(default=None, repr=False)
 
     def __post_init__(self):
         self.critical_temp_c = self.manifest.get("critical_temp_c", 85.0)
@@ -68,7 +68,7 @@ class PINNDigitalTwin:
         self.warm_temp_c = self.manifest.get("warm_temp_c", 70.0)
         self._perceptron = _init_perceptron()
 
-    def _compute_physics_heat(self, zone: Dict[str, Any]) -> float:
+    def _compute_physics_heat(self, zone: dict[str, Any]) -> float:
         power_kw = zone.get("power_draw_kw", 0.0)
         flow_lpm = zone.get("cooling_flow_lpm", 0.0)
         temp_c = zone.get("temp_celsius", 65.0)
@@ -82,7 +82,7 @@ class PINNDigitalTwin:
         q_total = power_kw * 1000.0 + q_cooling
         return q_total
 
-    def _neural_prediction(self, zone: Dict[str, Any], physics_q: float) -> float:
+    def _neural_prediction(self, zone: dict[str, Any], physics_q: float) -> float:
         zone_id = zone.get("zone_id", "unknown")
         offset = self._calibration_offsets.get(zone_id, 0.0)
         w_ih, b_h, w_ho, b_o = self._perceptron
@@ -126,7 +126,7 @@ class PINNDigitalTwin:
         stability_bonus = max(0.0, 0.2 - std_res * 2.0)
         return min(base_conf + stability_bonus, 1.0)
 
-    def validate(self, zone: Any) -> Dict[str, Any]:
+    def validate(self, zone: Any) -> dict[str, Any]:
         zone_id = zone.get("zone_id") if isinstance(zone, dict) else getattr(zone, "zone_id", "unknown")
         zone_dict = zone if isinstance(zone, dict) else {
             "zone_id": zone.zone_id,
@@ -161,7 +161,7 @@ class PINNDigitalTwin:
             residual=residual,
             confidence=confidence,
             flagged=flagged,
-            timestamp=datetime.now(timezone.utc).isoformat(),
+            timestamp=datetime.now(UTC).isoformat(),
             physics_q=physics_q,
             neural_q=neural_q,
             drift_delta=residual,
@@ -175,7 +175,7 @@ class PINNDigitalTwin:
 
         return {"flagged": flagged, "residual": residual, "confidence": confidence}
 
-    def summary(self) -> Dict[str, Any]:
+    def summary(self) -> dict[str, Any]:
         recent = self._validation_log[-100:] if self._validation_log else []
         flagged_count = sum(1 for r in recent if r.flagged)
         avg_residual = sum(r.residual for r in recent) / len(recent) if recent else 0.0

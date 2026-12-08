@@ -6,7 +6,7 @@ zone_model.py — Zone Thermal Telemetry & Load Modeling
 Helix Alpha Strand: Multi-zone datacenter heat loading and ambient modeling.
 """
 from dataclasses import dataclass
-from typing import List
+
 
 @dataclass
 class ThermalZone:
@@ -18,7 +18,7 @@ class ThermalZone:
 class DatacenterThermalModel:
     def __init__(self, baseline_ambient_c: float = 22.0) -> None:
         self.baseline_ambient_c = baseline_ambient_c
-        self.zones: List[ThermalZone] = []
+        self.zones: list[ThermalZone] = []
 
     # 1. PREPARATION LEVEL
     def verify_zone_config(self) -> bool:

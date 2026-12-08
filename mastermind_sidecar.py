@@ -1,5 +1,8 @@
 """Mastermind Sidecar — xai-colossus-cooling-alpha"""
-import json, time
+import json
+import time
+
+
 class MastermindSidecar:
     def __init__(self, repo_name: str = "xai-colossus-cooling-alpha"):
         self.repo_name = repo_name
