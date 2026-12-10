@@ -191,3 +191,29 @@ def test_microchannel_cold_plate_realistic_gpu_load() -> None:
 
     with pytest.raises(ValueError, match="cold_plate_parameters"):
         evaluate_microchannel_cold_plate(0.0, 30.0, 0.25, 2.0)
+
+
+def test_counterflow_small_conductance_preserves_positive_heat_transfer() -> None:
+    from thermal_hydraulics import evaluate_counterflow_hx
+
+    result = evaluate_counterflow_hx(45.0, 20.0, 40_000.0, 50_000.0, 1e-14)
+    assert result.heat_transfer_w == pytest.approx(2.5e-13, rel=1e-12, abs=0.0)
+
+
+@pytest.mark.parametrize("cold_capacity", [40_000.0, 40_000.000001, 50_000.0])
+def test_counterflow_sizes_conductance_for_requested_duty(cold_capacity: float) -> None:
+    from thermal_hydraulics import evaluate_counterflow_hx, size_counterflow_hx
+
+    ua = size_counterflow_hx(45.0, 20.0, 40_000.0, cold_capacity, 750_000.0)
+    result = evaluate_counterflow_hx(45.0, 20.0, 40_000.0, cold_capacity, ua)
+    assert result.heat_transfer_w == pytest.approx(750_000.0, rel=1e-12)
+    if cold_capacity == 40_000.0:
+        assert ua == pytest.approx(120_000.0)
+
+
+@pytest.mark.parametrize("duty", [-1.0, 1_000_000.0, 1_000_001.0, float("nan")])
+def test_counterflow_rejects_unattainable_duty(duty: float) -> None:
+    from thermal_hydraulics import size_counterflow_hx
+
+    with pytest.raises(ValueError):
+        size_counterflow_hx(45.0, 20.0, 40_000.0, 50_000.0, duty)

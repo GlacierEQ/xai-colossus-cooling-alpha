@@ -307,12 +307,50 @@ def counterflow_hx_effectiveness(ntu: float, capacity_ratio: float) -> float:
     c_r = _finite("capacity_ratio", capacity_ratio)
     if n_val < 0.0 or not 0.0 <= c_r <= 1.0:
         raise ValueError("invalid_ntu_or_capacity_ratio")
-    if n_val == 0.0:
-        return 0.0
-    if abs(1.0 - c_r) < 1e-12:
-        return n_val / (1.0 + n_val)
-    exp_term = math.exp(-n_val * (1.0 - c_r))
-    return (1.0 - exp_term) / (1.0 - c_r * exp_term)
+    gap = 1.0 - c_r
+    exponent = n_val * gap
+    # Divide the original numerator and denominator by (1 - Cr).
+    # The scaled numerator tends to NTU as the exponent tends to zero.
+    scaled_loss = (
+        n_val if exponent < math.ulp(1.0) else -math.expm1(-exponent) / gap
+    )
+    return scaled_loss / (1.0 + c_r * scaled_loss)
+
+
+def size_counterflow_hx(
+    t_hot_in_c: float,
+    t_cold_in_c: float,
+    c_hot_w_k: float,
+    c_cold_w_k: float,
+    heat_transfer_w: float,
+) -> float:
+    """Return the UA (W/K) required for a positive, attainable heat duty.
+
+    Uses the constant-capacity-rate counterflow model. Its limiting duty
+    C_min * (T_hot,in - T_cold,in) requires infinite conductance.
+    """
+    hot = _finite("t_hot_in_c", t_hot_in_c)
+    cold = _finite("t_cold_in_c", t_cold_in_c)
+    c_hot = _finite("c_hot_w_k", c_hot_w_k)
+    c_cold = _finite("c_cold_w_k", c_cold_w_k)
+    c_min = min(c_hot, c_cold)
+    c_max = max(c_hot, c_cold)
+    duty = _finite("heat_transfer_w", heat_transfer_w)
+    if c_min <= 0.0 or hot <= cold:
+        raise ValueError("positive_capacity_rates_and_inlet_temperature_difference_required")
+    max_duty = _finite("max_heat_transfer_w", c_min * (hot - cold))
+    if not 0.0 < duty < max_duty:
+        raise ValueError("heat_transfer_w_must_be_between_zero_and_maximum")
+    duty_ratio = duty / (max_duty - duty)
+    gap = 1.0 - c_min / c_max
+    scaled_duty = gap * duty_ratio
+    ntu = (
+        duty_ratio if scaled_duty < math.ulp(1.0) else math.log1p(scaled_duty) / gap
+    )
+    ua = _finite("required_ua_w_k", c_min * ntu)
+    if ua == 0.0:
+        raise ValueError("required_ua_w_k_underflow")
+    return ua
 
 
 def evaluate_counterflow_hx(

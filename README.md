@@ -83,3 +83,21 @@ cooling-alpha-evaluate --water-if97 --pressure-mpa 0.2 --inlet-c 25 --max-delta-
 ```
 
 The independent implementation of [IAPWS R7-97(2012)](https://iapws.org/technical-guidance/release/IF97-Rev) computes liquid-water enthalpy, density, specific heat and entropy from Region 1, with Region 4 phase-boundary checks. Flow is converted using inlet density, heat balance uses enthalpy differences, and [SciPy Brent root finding](https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.brentq.html) solves for outlet temperature within the validated scenario. Pressure is absolute MPa and must be supplied. Omit observed flow for a thermal-envelope-only result; no observed flow or prediction is invented. This mode retains the evaluator’s illustrative 83 °C outlet cap and rejects incompatible design targets; the cap is a software scenario policy, not a facility or equipment rating. Inputs outside single-phase Region 1 are rejected. Tests compare against published IAPWS Tables 5 and 35. This mode models steady-state pure-water scenarios only; it does not establish facility-fluid composition, transient behavior, equipment temperature or hardware safety. The default constant-property evaluator remains unchanged.
+
+## Size a counterflow heat exchanger
+
+Use the constant-capacity-rate counterflow model to estimate the overall
+conductance UA in W/K for a specified heat duty. Temperatures are in °C,
+capacity rates are in W/K, and heat duty is in W.
+
+```python
+from thermal_hydraulics import evaluate_counterflow_hx, size_counterflow_hx
+
+ua = size_counterflow_hx(45.0, 20.0, 40_000.0, 40_000.0, 750_000.0)
+result = evaluate_counterflow_hx(45.0, 20.0, 40_000.0, 40_000.0, ua)
+print(ua, result.heat_transfer_w)  # 120000.0 750000.0
+```
+
+The sizing function requires a duty below the thermodynamic maximum
+`min(C_hot, C_cold) * (T_hot_in - T_cold_in)`. At that limit the model
+requires infinite UA. Use the result as a steady-state model estimate.

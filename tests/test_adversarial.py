@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import pytest
-
 from thermal_spec import Envelope, modeled_heat_removal_mw, within_spec
 
 
