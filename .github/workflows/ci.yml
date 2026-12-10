@@ -66,6 +66,18 @@ jobs:
           assert abs(data['prediction_energy_residual_w']) < 0.01
           assert data['hardware_actuation'] is False
           PY
+      - name: Exercise installed counterflow sizing
+        run: |
+          cooling-alpha-evaluate size-counterflow --hot-in-c 45 --cold-in-c 20 --hot-capacity-w-k 40000 --cold-capacity-w-k 40000 --duty-w 750000 --compact > /tmp/cooling-alpha-sizing.json
+          python - <<'PY'
+          import json
+          data = json.load(open('/tmp/cooling-alpha-sizing.json'))
+          assert data['required_ua_w_k'] == 120000.0
+          assert data['heat_transfer_w'] == 750000.0
+          assert data['t_hot_out_c'] == 26.25
+          assert data['t_cold_out_c'] == 38.75
+          assert data['hardware_actuation'] is False
+          PY
       - name: Execute direct operability and public truth
         run: |
           python scripts/operate.py > /tmp/operate.json

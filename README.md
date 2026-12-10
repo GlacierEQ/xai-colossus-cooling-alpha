@@ -90,6 +90,13 @@ Use the constant-capacity-rate counterflow model to estimate the overall
 conductance UA in W/K for a specified heat duty. Temperatures are in °C,
 capacity rates are in W/K, and heat duty is in W.
 
+```sh
+cooling-alpha-evaluate size-counterflow --hot-in-c 45 --cold-in-c 20 \
+  --hot-capacity-w-k 40000 --cold-capacity-w-k 40000 --duty-w 750000
+```
+
+The same calculation is available as a Python API.
+
 ```python
 from thermal_hydraulics import evaluate_counterflow_hx, size_counterflow_hx
 

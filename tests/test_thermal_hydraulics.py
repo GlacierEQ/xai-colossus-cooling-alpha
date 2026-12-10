@@ -217,3 +217,63 @@ def test_counterflow_rejects_unattainable_duty(duty: float) -> None:
 
     with pytest.raises(ValueError):
         size_counterflow_hx(45.0, 20.0, 40_000.0, 50_000.0, duty)
+
+
+def test_counterflow_sizing_cli_reports_required_ua(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    import json
+
+    from cooling_alpha_cli import main
+
+    assert main([
+        "size-counterflow", "--hot-in-c", "45", "--cold-in-c", "20",
+        "--hot-capacity-w-k", "40000", "--cold-capacity-w-k", "40000",
+        "--duty-w", "750000", "--compact",
+    ]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["required_ua_w_k"] == pytest.approx(120_000.0)
+    assert result["heat_transfer_w"] == pytest.approx(750_000.0)
+    assert result["t_hot_out_c"] == pytest.approx(26.25)
+    assert result["t_cold_out_c"] == pytest.approx(38.75)
+    assert result["hardware_actuation"] is False
+
+
+def test_counterflow_sizing_cli_rejects_infinite_conductance_duty(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from cooling_alpha_cli import main
+
+    with pytest.raises(SystemExit) as exc:
+        main([
+            "size-counterflow", "--hot-in-c", "45", "--cold-in-c", "20",
+            "--hot-capacity-w-k", "40000", "--cold-capacity-w-k", "40000",
+            "--duty-w", "1000000",
+        ])
+    assert exc.value.code == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "heat_transfer_w_must_be_between_zero_and_maximum" in captured.err
+
+
+@pytest.mark.parametrize(
+    ("c_hot", "c_cold", "duty"),
+    [(40_000.0, 40_000.0, 750_000.0), (40_000.0, 50_000.0, 999_000.0),
+     (60_000.0, 40_000.0, 100_000.0)],
+)
+def test_counterflow_sizing_matches_log_mean_temperature_difference(
+    c_hot: float, c_cold: float, duty: float,
+) -> None:
+    from thermal_hydraulics import size_counterflow_hx
+
+    # Independent sizing from the terminal temperature differences.
+    hot_in, cold_in = 45.0, 20.0
+    delta_hot = hot_in - (cold_in + duty / c_cold)
+    delta_cold = (hot_in - duty / c_hot) - cold_in
+    if delta_hot == delta_cold:
+        lmtd = delta_hot
+    else:
+        lmtd = (delta_hot - delta_cold) / math.log(delta_hot / delta_cold)
+    assert size_counterflow_hx(hot_in, cold_in, c_hot, c_cold, duty) == pytest.approx(
+        duty / lmtd, rel=1e-12
+    )
